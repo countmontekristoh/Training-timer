@@ -56,9 +56,26 @@ ChatGPT also needs a public HTTPS URL. In ChatGPT, turn on **Developer mode**
 (Settings → Apps & Connectors → Advanced settings). Then create an app/connector that points at `https://YOUR-HOST/mcp`.
 To list it publicly in ChatGPT's app directory, you have to submit it to OpenAI for review.
 
-## Deploy
+## Deploy on Render (recommended)
 
-Any Node 20+ host works (Render, Railway, Fly.io, a VM, etc.):
+This repository includes a `render.yaml` Blueprint, so the setup is already written.
+
+1. Sign in at https://dashboard.render.com, using **Sign in with GitHub** if you can.
+2. Click **New + → Blueprint** and connect the `Training-timer` repository. If you don't see it, use *Configure GitHub* to give Render access to it.
+3. Click **Apply**. Render installs and starts the server, which takes a couple of minutes.
+4. Copy your service URL, for example `https://training-timer-xxxx.onrender.com`, and check that `/healthz` shows `{"ok":true}`.
+5. Your MCP address is that URL plus `/mcp`. Add it in Claude (Settings → Connectors → Add custom connector) and in ChatGPT (Developer mode → create app).
+
+The server recognises Render automatically, so you don't need to set any variables.
+Every push to `main` redeploys the server.
+On the **free** plan, the service goes to sleep after about 15 minutes with no use.
+The first timer after that can take up to a minute to appear.
+For training sessions, change `plan: free` to `plan: starter` in `render.yaml` so it stays awake.
+If you use a custom domain, add it as an `ALLOWED_HOSTS` environment variable.
+
+## Deploy elsewhere
+
+Any Node 20+ host works (Railway, Fly.io, a VM, etc.):
 
 ```bash
 HOST=0.0.0.0 PORT=3000 ALLOWED_HOSTS=timer.yourdomain.com npm start

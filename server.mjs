@@ -191,11 +191,17 @@ if (process.argv.includes("--stdio")) {
   const port = Number(process.env.PORT ?? 3000);
   // When deployed or tunnelled (ngrok, cloudflared...), set HOST=0.0.0.0 and
   // ALLOWED_HOSTS to your public hostname(s), comma-separated.
-  const host = process.env.HOST ?? "127.0.0.1";
-  const allowedHosts = process.env.ALLOWED_HOSTS?.split(",").map((h) => h.trim()).filter(Boolean);
-  const app = createMcpExpressApp({ host, ...(allowedHosts ? { allowedHosts } : {}) });
+  // On Render this is automatic: Render sets RENDER_EXTERNAL_HOSTNAME.
+  const renderHost = process.env.RENDER_EXTERNAL_HOSTNAME;
+  const host = process.env.HOST ?? (renderHost ? "0.0.0.0" : "127.0.0.1");
+  const allowedHosts = [
+    ...(process.env.ALLOWED_HOSTS?.split(",") ?? []),
+    ...(renderHost ? [renderHost] : []),
+  ].map((h) => h.trim()).filter(Boolean);
+  const app = createMcpExpressApp({ host, ...(allowedHosts.length ? { allowedHosts } : {}) });
 
   app.get("/", (_req, res) => res.type("text").send("Training Timer MCP server. Endpoint: /mcp"));
+  app.get("/healthz", (_req, res) => res.json({ ok: true }));
   app.get("/preview", (_req, res) => res.type("html").send(VIEW_HTML));
 
   app.post("/mcp", async (req, res) => {
