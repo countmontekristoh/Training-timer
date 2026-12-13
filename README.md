@@ -1,94 +1,170 @@
-# Training Timer: an in-chat timer for Claude and ChatGPT
+# ⏱️ Training Timer
 
-This is an MCP App, which is an MCP server whose tool shows an interactive widget inside the chat.
-MCP Apps is the shared standard that both **Claude** and **ChatGPT** support, so you build it once and it works in both.
+**An interactive timer that appears inside AI chats.** It works as an MCP connector for **Claude** and **ChatGPT**.
 
-Ask the assistant something like:
+Ask the assistant *"Run a workshop timer: 5 min intro, 20 min hands-on, 5 min Q&A"* and a live, clickable timer appears in the conversation.
+It's useful for training sessions, workshops, timed exercises, study sprints and interval workouts. Nobody has to leave the chat to find a timer app.
 
-- "Start a 10 minute timer for the reconciliation exercise"
-- "Run a workshop timer: 5 min intro, 20 min hands-on, 10 min Q&A"
-- "Give me 6 rounds of 45s work / 15s rest"
-- "Start a stopwatch"
+**Live server:** [training-timer.onrender.com](https://training-timer.onrender.com) · **Try the UI in your browser:** [/preview](https://training-timer.onrender.com/preview) · **Technical deep dive:** [BUILD_NOTES.md](BUILD_NOTES.md)
 
-The assistant calls the `start_timer` tool and a timer appears in the conversation, with these controls:
-Start/Pause, Skip, Reset and sound on/off. It also shows a progress ring and the agenda list.
-The timer quietly tells the assistant when each step changes and when it finishes.
-When it's done, a **"Tell the assistant I'm done"** button posts a message so the session can continue.
-
-## Files
-
-| File | What it is |
+| Light theme | Dark theme |
 |---|---|
-| `server.mjs` | MCP server: the `start_timer` tool plus the `ui://training-timer/timer.html` widget resource |
-| `view/timer.html` | The timer UI. The MCP Apps client library is inlined at startup, so it needs no network access |
+| ![Training Timer running a workshop agenda, light theme](docs/timer-light.png) | ![Training Timer paused mid-session, dark theme](docs/timer-dark.png) |
 
-## Run it
+---
 
-```bash
-npm install
-npm start                # HTTP:  http://localhost:3000/mcp
-#  open http://localhost:3000/preview to see the widget in a browser (demo agenda)
-npm run stdio            # stdio: for local desktop clients
+## What it does
+
+- **Four timer modes from plain English:**
+  - a simple **countdown** ("10 minutes for the exercise")
+  - **interval training** ("6 rounds of 45s work / 15s rest")
+  - a multi-step **agenda** ("5 min intro, 20 min hands-on, 5 min Q&A")
+  - a **stopwatch**
+- **Full controls inside the chat:** start, pause, resume, skip to the next step, reset, and sound on/off. The spacebar toggles start/pause.
+- **Clear progress display:** a progress ring, the current step, the time left overall, what's next, and an agenda checklist.
+  The ring turns green during rest and red in the last 10 seconds of a step.
+- **Audio cues:** beeps when a step changes and when the timer finishes. The sound is generated in the browser, so no audio files are needed.
+- **Keeps the assistant informed:** the timer quietly tells the AI which step is running and when the session ends.
+  When it's done, a **"Tell the assistant I'm done"** button continues the conversation, so the assistant can move on to a debrief or the next exercise.
+- **Matches the chat's theme:** it follows the host's light or dark mode automatically.
+
+## Why it's an MCP connector
+
+The [Model Context Protocol](https://modelcontextprotocol.io) (MCP) is the open standard AI assistants use to connect to outside tools.
+This project uses the **MCP Apps** extension, which lets a tool return an **interactive interface** as well as text.
+
+MCP Apps is supported by both Claude and ChatGPT, so **one server works in both**, with no separate plugin for each platform.
+
+## How it works
+
+```
+ You: "Run a 5/20/5 workshop timer"
+        │
+        ▼
+ AI assistant ──calls tool──►  start_timer { steps: [...] }      (Training Timer server)
+        │                         │
+        │                         ├─ text summary     → for the AI to read
+        │                         └─ structured plan  → for the timer screen
+        ▼
+ Chat app loads the timer screen  ui://training-timer/timer.html
+        │  shows it in a secure sandbox (iframe)
+        ▼
+ Timer screen  ⇄  chat app   (messages between the two)
+   • receives the plan and renders the countdown
+   • sends progress updates to the AI's context
+   • can post "I'm done" back into the conversation
 ```
 
-## Connect it to Claude
+1. **The tool.** `start_timer` checks its input against a schema, then converts any request (countdown, intervals, agenda, stopwatch) into one standard *plan*: named steps with durations.
+2. **The UI resource.** The tool points to an HTML resource (`ui://…`). The chat app fetches it and shows it inline.
+   The screen is one self-contained file: the MCP Apps client library is built into it when the server starts, so it loads no outside code.
+3. **The timer.** It counts down using real clock times rather than counting ticks, so it stays accurate when the browser slows down background tabs.
 
-**Claude Desktop (local, quickest to try).** Add this to `claude_desktop_config.json`, then restart Claude Desktop:
+## Tech stack
+
+| Area | Technology |
+|---|---|
+| Runtime | **Node.js** 20+ (ES modules, no build step) |
+| Protocol | **Model Context Protocol** TypeScript SDK v2 (`@modelcontextprotocol/server`, `/node`, `/express`) |
+| In-chat UI | **MCP Apps** (`@modelcontextprotocol/ext-apps`) |
+| Web server | **Express** with the MCP **Streamable HTTP** transport (stateless) |
+| Validation | **Zod** schemas for the tool's input and output |
+| Front end | Plain **HTML, CSS and JavaScript**, an SVG progress ring and the **Web Audio API**. No framework. |
+| Hosting | **Render**, deployed from a `render.yaml` Blueprint with auto-deploy from GitHub |
+| Testing | MCP client scripts, plus **Playwright** with a simulated chat host for the UI |
+
+## Engineering highlights
+
+- **Works on several platforms:** built on an open standard instead of a vendor-specific plugin API, so it works in Claude, ChatGPT, VS Code and other MCP clients.
+- **Stateless and lightweight:** each request gets a fresh MCP server instance and nothing is stored. It restarts and scales without losing anything.
+- **Secure by default:** the server checks the `Host` header to block DNS-rebinding attacks, and requests sent to unknown hostnames get a 403.
+  The UI runs in the chat app's sandbox and makes no network requests.
+- **Easy to deploy:** the server detects Render automatically (`RENDER_EXTERNAL_HOSTNAME`), so there are no environment variables to set.
+  It also has a `/healthz` endpoint for Render's health checks.
+- **Two transports from one codebase:** HTTP for remote connectors, and stdio for local desktop clients.
+
+## Run it locally
+
+You need **Node.js 20 or newer**.
+
+```bash
+git clone https://github.com/countmontekristoh/Training-timer.git
+cd Training-timer
+npm install
+npm start
+```
+
+| URL | What it is |
+|---|---|
+| `http://localhost:3000/mcp` | The MCP endpoint |
+| `http://localhost:3000/preview` | The timer UI with a demo agenda, viewable in any browser |
+| `http://localhost:3000/healthz` | Health check |
+
+**Use it with Claude Desktop (local, no hosting needed).** Add this to `claude_desktop_config.json`, then restart Claude Desktop:
 
 ```json
 {
   "mcpServers": {
     "training-timer": {
       "command": "node",
-      "args": ["/absolute/path/to/training-timer/server.mjs", "--stdio"]
+      "args": ["/absolute/path/to/Training-timer/server.mjs", "--stdio"]
     }
   }
 }
 ```
 
-**claude.ai / Claude apps (remote).** The server has to be reachable on a public HTTPS URL (see *Deploy* below).
-Then go to **Settings → Connectors → Add custom connector** and paste `https://YOUR-HOST/mcp`.
-On Team or Enterprise plans, an org owner may need to add the connector.
+## Deployment (Render)
 
-## Connect it to ChatGPT
+The app is hosted on [Render](https://render.com) as a Node web service. The setup is defined in [`render.yaml`](render.yaml):
 
-ChatGPT also needs a public HTTPS URL. In ChatGPT, turn on **Developer mode**
-(Settings → Apps & Connectors → Advanced settings). Then create an app/connector that points at `https://YOUR-HOST/mcp`.
-To list it publicly in ChatGPT's app directory, you have to submit it to OpenAI for review.
+- **Build:** `npm ci` · **Start:** `npm start` · **Health check:** `/healthz`
+- **Auto-deploy:** every push to `main` redeploys. If a build or health check fails, the previous version keeps running.
+- **No configuration needed:** Render's `PORT` and `RENDER_EXTERNAL_HOSTNAME` are picked up automatically.
+  For a custom domain, add it as `ALLOWED_HOSTS`.
 
-## Deploy on Render (recommended)
+**To deploy your own copy:** fork this repository, then in Render choose **New + → Blueprint**, select the repository and click **Apply**.
 
-This repository includes a `render.yaml` Blueprint, so the setup is already written.
+> On Render's free plan the service sleeps after about 15 minutes with no traffic.
+> The first request afterwards takes up to a minute while it wakes. Switch to `plan: starter` to keep it always on.
 
-1. Sign in at https://dashboard.render.com, using **Sign in with GitHub** if you can.
-2. Click **New + → Blueprint** and connect the `Training-timer` repository. If you don't see it, use *Configure GitHub* to give Render access to it.
-3. Click **Apply**. Render installs and starts the server, which takes a couple of minutes.
-4. Copy your service URL, for example `https://training-timer-xxxx.onrender.com`, and check that `/healthz` shows `{"ok":true}`.
-5. Your MCP address is that URL plus `/mcp`. Add it in Claude (Settings → Connectors → Add custom connector) and in ChatGPT (Developer mode → create app).
+## Add it to Claude as a custom connector
 
-The server recognises Render automatically, so you don't need to set any variables.
-Every push to `main` redeploys the server.
-On the **free** plan, the service goes to sleep after about 15 minutes with no use.
-The first timer after that can take up to a minute to appear.
-For training sessions, change `plan: free` to `plan: starter` in `render.yaml` so it stays awake.
-If you use a custom domain, add it as an `ALLOWED_HOSTS` environment variable.
+1. In Claude ([claude.ai](https://claude.ai) or the desktop app), open **Settings → Connectors**.
+2. Click **Add custom connector**.
+3. Name it **Training Timer** and enter the URL:
+   ```
+   https://training-timer.onrender.com/mcp
+   ```
+4. Save. Then, in a chat, enable the connector from the tools menu if it isn't already on.
+5. Try it: *"Start a training timer: 5 min intro, 15 min exercise, 5 min debrief."*
 
-## Deploy elsewhere
+> Custom connectors are available on Claude's paid plans. On Team and Enterprise plans, an organization owner may need to add the connector.
 
-Any Node 20+ host works (Railway, Fly.io, a VM, etc.):
+**ChatGPT:** go to **Settings → Apps & Connectors → Advanced settings** and turn on **Developer mode**.
+Then create an app with the same `/mcp` URL.
 
-```bash
-HOST=0.0.0.0 PORT=3000 ALLOWED_HOSTS=timer.yourdomain.com npm start
+## Example prompts
+
+- "Give me a 10 minute countdown for the reconciliation exercise."
+- "Set up 8 rounds of 20 seconds work and 10 seconds rest."
+- "Run my onboarding session: welcome 5 min, systems tour 15 min, break 10 min, quiz 10 min."
+- "Start a stopwatch while I practise this presentation."
+
+## Project structure
+
+```
+├── server.mjs         MCP server: start_timer tool, UI resource, HTTP and stdio transports
+├── view/timer.html    The timer UI (HTML/CSS/JS), with the MCP Apps client inlined at startup
+├── render.yaml        Render Blueprint (deployment settings)
+├── docs/              Screenshots
+├── BUILD_NOTES.md     Architecture, deployment and how to extend the project
+└── package.json
 ```
 
-To test quickly from your laptop, use a tunnel (for example `cloudflared tunnel --url http://localhost:3000` or `ngrok http 3000`).
-Run the server with `HOST=0.0.0.0` and add the tunnel's hostname to `ALLOWED_HOSTS`.
+## Roadmap
 
-The server is stateless and has no authentication, which is fine for a timer because it stores no data.
-If you need to know who is using it, add OAuth with the SDK's `requireBearerAuth` helper (see `@modelcontextprotocol/express`).
+- Saved course agendas (e.g. "start the Excel basics session")
+- Timed quizzes that lock answers when time runs out
+- Logging completed sessions to a spreadsheet or LMS
 
-## Ideas to extend
-
-- Preset sessions for your courses (e.g. a `start_course_session` tool that loads a stored agenda)
-- A timed quiz: show a question and lock answers when time runs out (`app.callServerTool`)
-- Log completed sessions to a spreadsheet or LMS
+For architecture details, testing and step-by-step guides to adding features, see **[BUILD_NOTES.md](BUILD_NOTES.md)**.
