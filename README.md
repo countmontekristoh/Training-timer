@@ -71,7 +71,7 @@ MCP Apps is supported by both Claude and ChatGPT, so **one server works in both*
 | Validation | **Zod** schemas for the tool's input and output |
 | Front end | Plain **HTML, CSS and JavaScript**, an SVG progress ring and the **Web Audio API**. No framework. |
 | Hosting | **Render**, deployed from a `render.yaml` Blueprint with auto-deploy from GitHub |
-| Testing | MCP client scripts, plus **Playwright** with a simulated chat host for the UI |
+| Testing |Tested manually during development: the MCP tool via a client script, and the timer UI in the browser preview and inside Claude. |
 
 ## Engineering highlights
 
